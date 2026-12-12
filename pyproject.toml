@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ironsource-scan"
+version = "0.1.0"
+description = "Read-only static security scanner, CLI, MCP server, and Hermes skill for AI-built (Lovable, Bolt, v0, Cursor) Next.js, Supabase, Stripe, and LLM apps."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Bailey Burnsed", email = "bburnsed1995@gmail.com" }
+]
+keywords = ["security", "static-analysis", "supabase", "rls", "stripe", "nextjs", "mcp", "hermes", "vibe-coding", "sast"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://baileyburnsed.dev/services/ironsource-audit/"
+Repository = "https://github.com/Burnsedia/ironsource-scan"
+Issues = "https://github.com/Burnsedia/ironsource-scan/issues"
+
+[project.scripts]
+ironsource-scan = "ironsource_scan.cli:main"
+ironsource-scan-mcp = "ironsource_scan.mcp_server:main"
+
+[tool.setuptools.packages.find]
+include = ["ironsource_scan*"]

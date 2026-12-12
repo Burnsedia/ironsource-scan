@@ -1,0 +1,39 @@
+name: "IronSource Scan"
+description: "Read-only static security scan for Next.js, Supabase, Stripe, and AI-built repos."
+author: "Bailey Burnsed (Burnsedia)"
+branding:
+  icon: "shield"
+  color: "red"
+
+inputs:
+  path:
+    description: "Directory or file path to scan"
+    required: false
+    default: "."
+  format:
+    description: "Output format: text, json, markdown, or sarif"
+    required: false
+    default: "text"
+  fail-on:
+    description: "Fail the workflow if findings meet or exceed severity: none, critical, high, medium, low"
+    required: false
+    default: "high"
+  output:
+    description: "Optional file path to write report output (e.g. ironsource.sarif)"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Run IronSource Scan
+      shell: bash
+      run: |
+        PYTHONPATH="${{ github.action_path }}" python3 -m ironsource_scan.cli scan "${{ inputs.path }}" \
+          --format "${{ inputs.format }}" \
+          --fail-on "${{ inputs.fail-on }}" \
+          ${{ inputs.output != '' && format('--output "{0}"', inputs.output) || '' }}

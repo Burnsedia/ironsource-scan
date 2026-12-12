@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ironsource-scan"
-version = "0.2.0"
+version = "0.3.0"
 description = "Read-only static security scanner, CLI, MCP server, and Hermes skill for AI-built (Lovable, Bolt, v0, Cursor) Next.js, Supabase, Stripe, and LLM apps."
 readme = "README.md"
 license = { text = "MIT" }

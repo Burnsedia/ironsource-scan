@@ -31,6 +31,7 @@ from .rules import (
     MASS_ASSIGN_SPREAD_RE,
     OWNER_SCOPE_RE,
     PERMISSIVE_RLS_RE,
+    PUBLIC_STORAGE_BUCKET_RE,
     RAILS_LARAVEL_MASS_ASSIGN_RE,
     RAW_SQL_INTERP_RE,
     RULES,
@@ -40,8 +41,10 @@ from .rules import (
     STRIPE_CHARGE_RE,
     STRIPE_SIG_RE,
     STRIPE_WEBHOOK_RE,
+    SYSTEM_PROMPT_INJECTION_RE,
     UNSAFE_HTML_RE,
     USE_SERVER_RE,
+    USER_METADATA_AUTHZ_RE,
     VALIDATION_RE,
     WEBHOOK_GRANT_RE,
     WEBHOOK_IDEMPOTENCY_RE,
@@ -221,6 +224,9 @@ def _analyze_text(
         m_prls = PERMISSIVE_RLS_RE.search(text)
         if m_prls:
             add_hit("supabase_permissive_rls", m_prls.start())
+        m_psb = PUBLIC_STORAGE_BUCKET_RE.search(text)
+        if m_psb:
+            add_hit("supabase_public_storage_bucket", m_psb.start())
         return hits, has_live_secret, has_create_table, has_enable_rls, first_create_table_line
 
     rel_norm = rel_path.replace("\\", "/").lower()
@@ -311,6 +317,21 @@ def _analyze_text(
     m_bc = BALANCE_CHECK_RE.search(text)
     if m_bc and BALANCE_WRITE_RE.search(text) and not ATOMIC_TX_RE.search(text):
         add_hit("logic_non_atomic_balance_update", m_bc.start())
+
+    # IS025: Supabase client-mutable user_metadata authorization bypass
+    m_um = USER_METADATA_AUTHZ_RE.search(text)
+    if m_um:
+        add_hit("supabase_user_metadata_authz", m_um.start())
+
+    # IS026: Direct user input concatenated into LLM system prompt
+    m_pi = SYSTEM_PROMPT_INJECTION_RE.search(text)
+    if m_pi:
+        add_hit("llm_prompt_injection_sink", m_pi.start())
+
+    # IS027: Public Supabase storage bucket creation in JS/TS
+    m_sb = PUBLIC_STORAGE_BUCKET_RE.search(text)
+    if m_sb:
+        add_hit("supabase_public_storage_bucket", m_sb.start())
 
     return hits, has_live_secret, has_create_table, has_enable_rls, first_create_table_line
 

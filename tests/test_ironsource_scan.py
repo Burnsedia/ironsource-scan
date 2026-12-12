@@ -195,7 +195,7 @@ class TestIronSourceScan(unittest.TestCase):
             self.assertEqual(p.returncode, 2)
 
             init_resp = handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
-            self.assertEqual(init_resp["result"]["serverInfo"]["version"], "0.2.0")
+            self.assertEqual(init_resp["result"]["serverInfo"]["version"], "0.3.0")
 
             list_resp = handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
             tool_names = [t["name"] for t in list_resp["result"]["tools"]]
@@ -209,7 +209,25 @@ class TestIronSourceScan(unittest.TestCase):
 
             surf_resp = handle_message({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "extract_attack_surface", "arguments": {"path": tmp}}})
             self.assertFalse(surf_resp["result"]["isError"])
-            self.assertEqual(len(RULES), 21)
+            self.assertEqual(len(RULES), 24)
+
+    def test_ai_code_security_rules_is025_to_is027(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "admin.ts").write_text(
+                "export function isAdmin(user: any) { return user.user_metadata.role === 'admin'; }\n"
+                "export async function chat(req: any) {\n"
+                "  return openai.chat.completions.create({ model: 'gpt-4o', max_tokens: 200, messages: [{ role: 'system', content: 'You are a bot. ' + req.body.message }] });\n"
+                "}\n"
+            )
+            (root / "bucket.sql").write_text(
+                "INSERT INTO storage.buckets (id, name, public) VALUES ('docs', 'docs', true);\n"
+            )
+            res = scan_directory(root)
+            codes = set(res["finding_codes"])
+            self.assertIn("supabase_user_metadata_authz", codes)
+            self.assertIn("llm_prompt_injection_sink", codes)
+            self.assertIn("supabase_public_storage_bucket", codes)
 
     def test_single_file_scan(self):
         with tempfile.TemporaryDirectory() as tmp:

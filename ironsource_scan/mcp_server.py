@@ -86,7 +86,7 @@ TOOLS = [
     },
     {
         "name": "list_rules",
-        "description": "List all built-in IronSource Scan security and business-logic rules (IS001-IS024).",
+        "description": "List all built-in IronSource Scan security and business-logic rules (IS001-IS027).",
         "inputSchema": {
             "type": "object",
             "properties": {},

@@ -2,9 +2,9 @@
 
 **Fast, zero-dependency static security & business-logic scanner, MCP server, GitHub Action, and Hermes skill for AI-built (Lovable, Bolt.new, v0, Cursor, Replit) and indie-SaaS apps.**
 
-Covers **Next.js, Supabase, Stripe, Express/Node, Django, FastAPI/Flask, Firebase, Rails/Laravel, Docker, and LLM SDKs** with **21 built-in rules**, exact `file:line` SARIF annotations, comment stripping, `.ironsourceignore`, and a **2-tier business-logic audit engine** without executing untrusted code.
+Covers **Next.js, Supabase, Stripe, Express/Node, Django, FastAPI/Flask, Firebase, Rails/Laravel, Docker, and LLM SDKs** with **24 built-in rules**, exact `file:line` SARIF annotations, comment stripping, `.ironsourceignore`, and a **2-tier business-logic audit engine** without executing untrusted code.
 
-## What It Catches (21 Rules)
+## What It Catches (24 Rules)
 
 ### Multi-Stack Security Rules (`IS001`-`IS016`)
 | ID | Severity | Stack | Rule |
@@ -34,6 +34,9 @@ Covers **Next.js, Supabase, Stripe, Express/Node, Django, FastAPI/Flask, Firebas
 | `IS022` | **High** | `logic_mass_assignment` | Privilege escalation: passing raw `req.json()`/`req.body` into DB update/create |
 | `IS023` | **High** | `logic_non_idempotent_webhook` | Duplicate fulfillment: billing webhooks mutating state without `event.id` deduplication |
 | `IS024` | **High** | `logic_non_atomic_balance_update` | Double-spend race condition: read-then-write credit/balance updates without DB transaction |
+| `IS025` | **Critical** | `supabase_user_metadata_authz` | Privilege escalation: using client-mutable `user.user_metadata.role` for admin checks |
+| `IS026` | **High** | `llm_prompt_injection_sink` | OWASP LLM01: concatenating untrusted user input directly into an LLM `system` prompt |
+| `IS027` | **High** | `supabase_public_storage_bucket` | Public Supabase Storage bucket (`public = true`) exposing uploaded user documents |
 
 ### Tier 2 Deep Logic Audit (`extract_attack_surface`)
 Instead of dumping 500 files into an LLM, `ironsource-scan attack-surface .` (and the `extract_attack_surface` MCP tool) deterministically extracts only the **5-15 security-critical files** (auth/middleware, billing/webhooks, DB schemas/RLS, Server Actions, mutating APIs) with secrets scrubbed, paired with a structured business-logic threat checklist.

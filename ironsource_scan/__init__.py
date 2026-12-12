@@ -1,6 +1,6 @@
 """IronSource Scan: zero-dependency static security scanner, MCP server, and skill."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .rules import RULES, SEVERITY_ORDER
 from .scanner import (

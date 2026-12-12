@@ -7,6 +7,7 @@ from pathlib import Path
 from . import __version__
 from .rules import RULES, SEVERITY_ORDER
 from .scanner import (
+    extract_attack_surface,
     format_markdown,
     format_sarif,
     format_text,
@@ -52,19 +53,29 @@ def cmd_scan(args: argparse.Namespace) -> int:
     return 2 if _should_fail(res, args.fail_on) else 0
 
 
+def cmd_attack_surface(args: argparse.Namespace) -> int:
+    target = Path(args.path).resolve()
+    if not target.is_dir():
+        print(f"Error: directory does not exist: {target}", file=sys.stderr)
+        return 1
+    res = extract_attack_surface(target, max_files=args.max_files)
+    print(json.dumps(res, indent=2))
+    return 0
+
+
 def cmd_rules(args: argparse.Namespace) -> int:
     if args.format == "json":
         print(json.dumps(list(RULES.values()), indent=2))
         return 0
     for rule in RULES.values():
-        print(f"{rule['id']} [{rule['severity'].upper():8s}] {rule['code']}: {rule['title']}")
+        print(f"{rule['id']} [{rule['severity'].upper():8s}] ({rule['category']}) {rule['code']}: {rule['title']}")
     return 0
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="ironsource-scan",
-        description="Read-only static security scanner for AI-built Next.js, Supabase, Stripe, and LLM repos.",
+        description="Read-only static security & business-logic scanner for AI-built and indie-SaaS repos.",
     )
     parser.add_argument("--version", action="version", version=f"ironsource-scan {__version__}")
     sub = parser.add_subparsers(dest="cmd")
@@ -75,12 +86,16 @@ def main(argv: list[str] | None = None) -> None:
     ps.add_argument("--fail-on", choices=["none", "critical", "high", "medium", "low"], default="none")
     ps.add_argument("--output", "-o", default="", help="Optional output file path")
 
-    pr = sub.add_parser("rules", help="List all built-in security rules")
+    pa = sub.add_parser("attack-surface", help="Extract high-risk auth/billing/schema files for deep logic auditing")
+    pa.add_argument("path", nargs="?", default=".", help="Repository directory path (default: .)")
+    pa.add_argument("--max-files", type=int, default=15)
+
+    pr = sub.add_parser("rules", help="List all built-in security & business-logic rules")
     pr.add_argument("--format", choices=["text", "json"], default="text")
 
     # Allow shorthand: `ironsource-scan .` -> `ironsource-scan scan .`
     raw_argv = list(sys.argv[1:] if argv is None else argv)
-    if raw_argv and raw_argv[0] not in ("scan", "rules", "-h", "--help", "--version"):
+    if raw_argv and raw_argv[0] not in ("scan", "attack-surface", "rules", "-h", "--help", "--version"):
         raw_argv = ["scan"] + raw_argv
     elif not raw_argv:
         raw_argv = ["scan", "."]
@@ -88,6 +103,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(raw_argv)
     if args.cmd == "rules":
         sys.exit(cmd_rules(args))
+    if args.cmd == "attack-surface":
+        sys.exit(cmd_attack_surface(args))
     sys.exit(cmd_scan(args))
 
 

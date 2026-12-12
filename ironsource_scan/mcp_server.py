@@ -9,7 +9,12 @@ from typing import Any
 
 from . import __version__
 from .rules import RULES
-from .scanner import format_markdown, scan_directory, scan_single_file
+from .scanner import (
+    extract_attack_surface,
+    format_markdown,
+    scan_directory,
+    scan_single_file,
+)
 
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -17,10 +22,10 @@ TOOLS = [
     {
         "name": "scan_repo",
         "description": (
-            "Statically audit a local repository directory for vibe-coded / AI-built security issues "
-            "(missing Supabase RLS, permissive RLS policies, unauthenticated API routes, unverified Stripe webhooks, "
-            "NEXT_PUBLIC_ secret leaks, committed .env files, unbounded LLM calls, open CORS, XSS/SQLi). "
-            "Read-only; never executes code or emits raw secrets."
+            "Statically audit a local repository directory across 21 security and business-logic rules "
+            "(Next.js, Supabase, Stripe, Django, FastAPI/Flask, Firebase, Rails/Laravel, Docker, LLMs, "
+            "IDOR, billing tampering, mass assignment, webhook idempotency, balance race conditions). "
+            "Read-only; returns score, grade, exact file:line locations, and fix recipes."
         ),
         "inputSchema": {
             "type": "object",
@@ -42,15 +47,38 @@ TOOLS = [
     {
         "name": "scan_file",
         "description": (
-            "Statically audit a single source or SQL file for IronSource security rules. "
-            "Read-only; returns score, grade, triggered rules, and sanitized production fix recipes."
+            "Statically audit a single source, SQL, Firebase rules, or Docker file for IronSource rules. "
+            "Read-only; returns score, grade, exact line numbers, and sanitized production fix recipes."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "path": {
                     "type": "string",
-                    "description": "Path to the single .ts/.tsx/.js/.py/.sql file to scan.",
+                    "description": "Path to the single file to scan.",
+                },
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "extract_attack_surface",
+        "description": (
+            "Tier 2 deep business-logic audit helper: deterministically extracts only the highest-risk files "
+            "(billing/webhooks, auth/middleware, DB schemas/RLS, Server Actions, mutating APIs) with secrets scrubbed, "
+            "plus a structured IDOR/billing/state-machine threat checklist for focused LLM reasoning."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Path to the local repository directory.",
+                },
+                "max_files": {
+                    "type": "integer",
+                    "default": 15,
+                    "description": "Maximum number of high-risk attack-surface files to return.",
                 },
             },
             "required": ["path"],
@@ -58,12 +86,26 @@ TOOLS = [
     },
     {
         "name": "list_rules",
-        "description": "List all built-in IronSource Scan security rules, severities, and before/after fix patterns.",
+        "description": "List all built-in IronSource Scan security and business-logic rules (IS001-IS024).",
         "inputSchema": {
             "type": "object",
             "properties": {},
         },
     },
+]
+
+PROMPTS = [
+    {
+        "name": "audit_before_launch",
+        "description": "Run a full 2-tier IronSource pre-launch security and business-logic audit on a repository.",
+        "arguments": [
+            {
+                "name": "path",
+                "description": "Local path to the repository to audit (default: .)",
+                "required": False,
+            }
+        ],
+    }
 ]
 
 
@@ -80,7 +122,6 @@ def handle_message(msg: dict) -> dict | None:
     req_id = msg.get("id")
     params = msg.get("params") or {}
 
-    # Notifications have no id and require no response
     if req_id is None and method in ("notifications/initialized", "notifications/cancelled"):
         return None
 
@@ -88,7 +129,7 @@ def handle_message(msg: dict) -> dict | None:
         client_ver = params.get("protocolVersion") or PROTOCOL_VERSION
         return _make_response(req_id, {
             "protocolVersion": client_ver,
-            "capabilities": {"tools": {}},
+            "capabilities": {"tools": {}, "prompts": {}},
             "serverInfo": {"name": "ironsource-scan", "version": __version__},
         })
 
@@ -97,6 +138,27 @@ def handle_message(msg: dict) -> dict | None:
 
     if method == "tools/list":
         return _make_response(req_id, {"tools": TOOLS})
+
+    if method == "prompts/list":
+        return _make_response(req_id, {"prompts": PROMPTS})
+
+    if method == "prompts/get":
+        pname = params.get("name")
+        pargs = params.get("arguments") or {}
+        if pname == "audit_before_launch":
+            repo_path = pargs.get("path") or "."
+            prompt_text = (
+                f"Perform a 2-tier IronSource pre-launch security and business-logic audit on `{repo_path}`:\n"
+                f"1. Call `scan_repo(path=\"{repo_path}\")` to catch all deterministic static and Tier 1 logic findings.\n"
+                f"2. Call `extract_attack_surface(path=\"{repo_path}\")` to inspect auth, middleware, billing/webhooks, Server Actions, and DB schemas.\n"
+                f"3. Review every extracted file against the returned `logic_audit_checklist` (IDOR, client-trusted pricing, webhook replay, race conditions, privilege escalation).\n"
+                f"4. Present findings prioritized strictly by P0 (Critical) -> P1 (High) -> P2 (Medium) with exact file:line references and minimal fixes."
+            )
+            return _make_response(req_id, {
+                "description": "2-tier pre-launch security and business-logic audit workflow",
+                "messages": [{"role": "user", "content": {"type": "text", "text": prompt_text}}],
+            })
+        return _make_error(req_id, -32602, f"Unknown prompt: {pname}")
 
     if method == "tools/call":
         name = params.get("name")
@@ -115,6 +177,14 @@ def handle_message(msg: dict) -> dict | None:
                 if not path:
                     return _make_error(req_id, -32602, "Missing required argument: path")
                 res = scan_single_file(path)
+                return _make_response(req_id, {"content": [{"type": "text", "text": json.dumps(res, indent=2)}], "isError": False})
+
+            if name == "extract_attack_surface":
+                path = args.get("path")
+                if not path:
+                    return _make_error(req_id, -32602, "Missing required argument: path")
+                max_files = int(args.get("max_files") or 15)
+                res = extract_attack_surface(path, max_files=max_files)
                 return _make_response(req_id, {"content": [{"type": "text", "text": json.dumps(res, indent=2)}], "isError": False})
 
             if name == "list_rules":
@@ -137,7 +207,6 @@ def main() -> None:
         line = raw_line.strip()
         if not line:
             continue
-        # Gracefully ignore optional Content-Length headers if sent by legacy clients
         if line.lower().startswith("content-length:"):
             continue
         try:

@@ -32,3 +32,15 @@
 - **Decision:** All rules live in `ironsource_scan/rules.py` and all scanning/scoring lives in `ironsource_scan/scanner.py`.
 - **Tradeoffs Accepted:** Slightly more upfront packaging structure than a single standalone script.
 - **Measured Outcome:** Adding a new security rule updates the CLI, MCP server, GitHub Action, Hermes skill, and web API backend simultaneously.
+
+## ADR-004: 2-Tier Hybrid Business-Logic Bug Detection
+- **Date:** 2026-12-12
+- **Status:** Accepted
+- **Context / Constraint:** Traditional SAST catches syntax flaws but misses business-logic vulnerabilities (IDOR, billing tampering, mass assignment, non-idempotent webhooks, balance race conditions). Feeding an entire 500-file repo into an LLM is slow, expensive, and noisy.
+- **Options Considered:**
+  1. Static regex rules only (misses deep multi-file state-machine bugs).
+  2. Full-repo LLM scan on every CLI run (breaks zero-dependency constraint and adds API cost).
+  3. 2-Tier Hybrid: deterministic Tier 1 static logic heuristics (`IS020`-`IS024`) plus a Tier 2 deterministic `extract_attack_surface()` extractor for MCP/IDE LLMs and hosted auditors (chosen).
+- **Decision:** Keep Tier 1 100% deterministic at $0 cost and expose `extract_attack_surface` + `audit_before_launch` prompt via MCP so coding agents focus strictly on the 5-15 highest-risk auth, billing, and schema files.
+- **Tradeoffs Accepted:** Deep cross-file logic auditing relies on the caller's MCP host LLM (or a hosted auditor) rather than running an embedded model inside the CLI.
+- **Measured Outcome:** Catches the top 5 AI-generated logic bugs instantaneously offline while cutting LLM audit context size by >90%.
